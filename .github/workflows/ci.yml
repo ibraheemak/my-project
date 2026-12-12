@@ -1,0 +1,47 @@
+
+# CI: Runs proposal checks on pull requests and pushes to main.
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  structure:
+    name: Proposal structure
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          python-version: "3.12"
+
+      - name: Install the project
+        run: uv sync --locked --python 3.12
+
+      - name: Check the proposal's structure
+        run: uv run --locked pytest -m "not proposal_complete" -rfs
+
+  complete:
+    name: Proposal complete
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          python-version: "3.12"
+
+      - name: Install the project
+        run: uv sync --locked --python 3.12
+
+      - name: Check that every section is written
+        run: uv run --locked pytest -m proposal_complete -rfs
