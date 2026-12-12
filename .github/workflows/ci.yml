@@ -1,14 +1,5 @@
-# CI: GitHub runs these checks on a clean machine every time something lands on main.
-#
-# Two checks:
-#   Proposal structure  - always: the proposal exists and keeps its four headings,
-#                         and neither it nor about-me.md has merge-conflict markers.
-#   Proposal complete   - on your fork only: no "<!-- ... -->" placeholder is left
-#                         in any section. It is skipped in the course's own copy,
-#                         whose proposal is the blank Week 1 template on purpose.
-#
-# GitHub switches workflows off on a new fork: enable them once in the Actions tab.
-# On your laptop, `uv run pytest` runs both.
+
+# CI: Runs proposal checks on pull requests and pushes to main.
 
 name: CI
 
@@ -29,12 +20,14 @@ jobs:
 
       - name: Install uv
         uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          python-version: "3.12"
 
       - name: Install the project
-        run: uv sync --locked
+        run: uv sync --locked --python 3.12
 
       - name: Check the proposal's structure
-        run: uv run pytest -m "not proposal_complete" -rfs
+        run: uv run --locked pytest -m "not proposal_complete" -rfs
 
   complete:
     name: Proposal complete
@@ -48,7 +41,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install the project
-        run: uv sync --locked
+        run: uv sync --locked --python 3.12
 
       - name: Check that every section is written
-        run: uv run pytest -m proposal_complete -rfs
+        run: uv run --locked pytest -m proposal_complete -rfs
