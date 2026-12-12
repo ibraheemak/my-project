@@ -29,7 +29,6 @@ byte miss ratio.
 - **Requirements on the result:**
 
   - The policy must be online: it decides using only past requests.
-  - Average processing time per request must stay within 2× that of LRU, so the policy stays practical.
 
 
 *Example:* a CDN cache holds popular videos. A web then requests

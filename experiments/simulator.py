@@ -1,4 +1,5 @@
 import json
+from logging import config
 import yaml
 import importlib.util
 
@@ -105,6 +106,12 @@ def simulate_trace(trace_path, config, policy):
         obj_id = policy.eviction_hook(data, req)
         evicted_objects[obj_id] = total_requests
         return obj_id
+    admissioner = None
+
+    if hasattr(policy, "create_admissioner"):
+        admissioner = policy.create_admissioner(
+            config["cache_size_bytes"]
+        )
 
     cache = PluginCache(
         cache_size=config["cache_size_bytes"],
@@ -114,7 +121,8 @@ def simulate_trace(trace_path, config, policy):
         cache_eviction_hook=tracked_eviction_hook,
         cache_remove_hook=policy.remove_hook,
         cache_free_hook=getattr(policy, "free_hook", None),
-        cache_name="Evaluated_Policy"
+        cache_name="Evaluated_Policy",
+        admissioner=admissioner
     )
 
     reader = create_reader(trace_path)
