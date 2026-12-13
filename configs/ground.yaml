@@ -1,0 +1,4 @@
+cache_size_bytes: 1000
+
+trace_files:
+  - data/sample_trace.csv

@@ -26,9 +26,14 @@ choose between two versions of the same lines, so you choose.
 | Path | What it is |
 | --- | --- |
 | `about-me.md` | Your name and faculty. |
+| `src/ground/simulator.py` | The libCacheSim-based simulation ground and diagnostics. |
+| `src/policies/candidate.py` | The initial probation-LRU candidate policy. |
+| `configs/ground.yaml`, `configs/diagnostics.yaml`, `configs/candidate.yaml` | Ground inputs, diagnostic settings and candidate-specific parameters. |
+| `data/sample_trace.csv` | The sample trace used by the simulator and experiments. |
+| `experiments/` | Grid search, benchmarks and the custom LRU verification helper. The fixed simulation baseline uses libCacheSim's built-in LRU. |
 | `docs/project-proposal.md` | Your project proposal. It starts as the blank Week 1 template; replace it with your own. Keep the four section headings and the file name. |
 | `docs/disclosure.md` | Your AI-usage log: one line at the end of every exercise session. |
-| `tests/test_proposal.py` | Checks on the proposal and on `about-me.md` (see "The checks" below). Your own tests go in `tests/` too. |
+| `tests/` | Official course proposal checks. |
 | `.github/workflows/ci.yml` | Tells GitHub to run the checks on every change to `main`. |
 | `pyproject.toml`, `uv.lock` | The Python project and its exact package versions, for `uv`. Commit both. |
 | `.gitignore` | Files Git must never record, `.env` (your secrets) first. |
@@ -60,3 +65,27 @@ enable its workflows.
 A red check is information, not a punishment. Click **Details** next to it, scroll to
 the summary at the end of the log, and read the `FAILED` line: it names the file and the
 line to fix. On your laptop, `uv run pytest` runs both checks before you push.
+
+Run the grid search from the repository root with:
+
+```sh
+PYTHONPATH=src uv run python experiments/grid_search.py
+```
+
+The simulator reports built-in LRU and candidate results for each trace using
+the same cache capacity. Candidate diagnostics include regret-eviction
+tracking; the built-in LRU's regret fields are `null` because its API does
+not expose the eviction events required to calculate them. The output also
+includes the relative BMR reduction from the baseline to the candidate.
+
+Run the simulator CLI from the repository root:
+
+```sh
+uv run python src/ground/simulator.py
+```
+
+The CLI accepts `--ground-config`, `--diagnostics-config`, and
+`--candidate-config` to override the corresponding files in `configs/`.
+Results are printed as JSON to stdout. Add `--output results.json` to also
+save the same JSON to a file. Use `--help` to see the available options;
+errors are written to stderr and return a nonzero exit code.

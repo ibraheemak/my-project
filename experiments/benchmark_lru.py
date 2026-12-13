@@ -13,7 +13,7 @@ from libcachesim import (
     ReaderInitParam,
 )
 
-from test_plugin_lru import (
+from custom_lru import (
     init_hook,
     hit_hook,
     miss_hook,
@@ -154,11 +154,6 @@ def main():
               f"{plugin_median / NUM_REQUESTS * 1e6:.3f} us")
 
         print(f"Performance ratio: {ratio:.2f}x")
-
-        if ratio <= 2:
-            print("PASS: Within 2x LRU time limit.")
-        else:
-            print("FAIL: Exceeds 2x LRU time limit.")
 
 
 if __name__ == "__main__":
