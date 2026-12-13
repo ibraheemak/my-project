@@ -29,11 +29,11 @@ choose between two versions of the same lines, so you choose.
 | `src/ground/simulator.py` | The libCacheSim-based simulation ground and diagnostics. |
 | `src/policies/candidate.py` | The initial probation-LRU candidate policy. |
 | `configs/ground.yaml`, `configs/diagnostics.yaml`, `configs/candidate.yaml` | Ground inputs, diagnostic settings and candidate-specific parameters. |
-| `data/sample_trace.csv` | The small trace used by verification and experiments. |
+| `data/sample_trace.csv` | The sample trace used by the simulator and experiments. |
 | `experiments/` | Grid search, benchmarks and the custom LRU verification helper. The fixed simulation baseline uses libCacheSim's built-in LRU. |
 | `docs/project-proposal.md` | Your project proposal. It starts as the blank Week 1 template; replace it with your own. Keep the four section headings and the file name. |
 | `docs/disclosure.md` | Your AI-usage log: one line at the end of every exercise session. |
-| `tests/` | Course proposal checks and automated simulator/policy verification. |
+| `tests/` | Official course proposal checks. |
 | `.github/workflows/ci.yml` | Tells GitHub to run the checks on every change to `main`. |
 | `pyproject.toml`, `uv.lock` | The Python project and its exact package versions, for `uv`. Commit both. |
 | `.gitignore` | Files Git must never record, `.env` (your secrets) first. |

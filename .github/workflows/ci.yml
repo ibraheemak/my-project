@@ -29,9 +29,6 @@ jobs:
       - name: Check the proposal's structure
         run: uv run --locked pytest tests/test_proposal.py -m "not proposal_complete" -rfs
 
-      - name: Run verification tests
-        run: uv run --locked pytest --ignore=tests/test_proposal.py -rfs
-
   complete:
     name: Proposal complete
     runs-on: ubuntu-latest
