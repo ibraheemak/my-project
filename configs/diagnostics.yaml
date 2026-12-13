@@ -1,0 +1,6 @@
+window_size: 2
+regret_window: 2
+
+size_thresholds:
+  small: 400
+  medium: 600

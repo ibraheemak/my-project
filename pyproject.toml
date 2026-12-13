@@ -11,6 +11,7 @@ dependencies = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["src"]
 markers = [
     "proposal_complete: checks that every section of docs/project-proposal.md has been written",
 ]

@@ -1,8 +1,11 @@
 import json
-import yaml
-
 from itertools import product
-from simulator import simulate_trace, load_policy
+from ground.simulator import (
+    load_configurations,
+    load_policy,
+    simulate_lru_trace,
+    simulate_trace,
+)
 
 PROBATION_RATIOS = [0.01, 0.10, 0.20, 0.35, 0.50]
 
@@ -10,19 +13,11 @@ ADMISSION_RATIOS = [0.001, 0.10, 0.50, 0.75, 1.0]
 
 
 def main():
-    with open("experiments/config.yaml") as file:
-        config = yaml.safe_load(file)
+    config = load_configurations()
 
-    trace = "experiments/sample_trace.csv"
+    trace = config["trace_files"][0]
 
-    # Evaluate the ordinary LRU reference.
-    lru_policy = load_policy(
-        "experiments/test_plugin_lru.py"
-    )
-
-    lru_result = simulate_trace(
-        trace, config, lru_policy
-    )
+    lru_result = simulate_lru_trace(trace, config)
 
     lru_bmr = lru_result["bmr"]
 
@@ -36,15 +31,17 @@ def main():
         ADMISSION_RATIOS
     )
 
+    candidate_module = load_policy(
+        "src/policies/candidate.py"
+    )
+
     for index, (probation, admission) in enumerate(
         combinations, start=1
     ):
-        policy = load_policy(
-            "experiments/probation_lru.py"
-        )
-
-        policy.PROBATION_RATIO = probation
-        policy.ADMISSION_RATIO = admission
+        policy = candidate_module.create_policy({
+            "probation_ratio": probation,
+            "admission_ratio": admission,
+        })
 
         result = simulate_trace(
             trace, config, policy
