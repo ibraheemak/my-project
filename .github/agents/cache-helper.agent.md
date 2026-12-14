@@ -1,7 +1,7 @@
 ---
 name: cache-helper
 description: Works on the CDN cache policy optimization project using libCacheSim. Use it to develop cache policies, run experiments, analyze results, and maintain documentation. Not for other projects or pushing to GitHub.
-tools: ["read", "search", "edit", "execute", "skill"]
+tools: ["read", "search", "edit", "execute", "skill" , "ask_user"]
 skills: ["cache-rules", "evaluate-cache-policy"]
 ---
 
