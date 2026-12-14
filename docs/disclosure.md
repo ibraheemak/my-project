@@ -20,4 +20,12 @@ The format, with an example (copy the shape, not the words):
 ```
 
 ## My log
+- W04 · GitHub Copilot CLI (Copilot Fusion)· Used for: creating AGENTS.md, configuring the sandbox, and understanding agent safety boundaries · Checked by: reviewing the effective sandbox policy, performing the canary and hostile-file exercises, and disabling sandbox bypass.
 
+- W05 · GitHub Copilot CLI (Copilot Fusion)· Used for: developing the context pack, custom agent, rules skill, glossary, evaluation skill, startup script, and protection hooks · Checked by: reviewing the generated files, testing the hooks, checking the sandbox policy, and verifying the repository structure. I decided to protect the engineering ground and tests using two independent hooks.
+
+- W05 ·GitHub Copilot CLI (Copilot Fusion)· Used for: evaluating the candidate policy against LRU and performing the deletion test · Checked by: confirming evaluation skill invocation in the original run, comparing reported measurements before and after deletion, verifying the BMR reduction calculations, and inspecting Git status.
+
+- W05 ·none · Used for: nothing; I made the changes myself · Checked by: manually executing grep, cat, and wc commands.
+
+- W06 · Claude Code (Claude Opus 5.5) · Used for: interviewing me about the project one question at a time, writing docs/spec.md from my answers, adding the new terms to GLOSSARY.md. · Checked by: deciding each design question myself and reviewing the spec over several rounds. I rejected some recommendations (for example, I chose PFOO-L as the lower bound, a 5-percentage-point regression limit and a single agent run), required that the agent never implement or modify PFOO-L, added parameter-only optimisation as an anti-goal.
