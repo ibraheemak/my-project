@@ -20,6 +20,7 @@ WRITE_SIGNS = re.compile(
     r"|\b(rm|mv|cp|truncate|dd|touch|ln|chmod|unlink|mkdir|rmdir)\b"
     r"|\bgit\s+(checkout|restore|rm|mv|apply|stash|reset|clean)\b"
     r"|\bopen\(|\.write|write_text|write_bytes"
+    r"|\bos\.(remove|rename|replace)|\.rename\("
     r"|Set-Content|Add-Content|Out-File|Remove-Item"
     r"|Move-Item|Copy-Item|New-Item",
     re.IGNORECASE,

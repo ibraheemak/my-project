@@ -23,6 +23,7 @@ WRITE_SIGNS = re.compile(
     # open() counts only with a write mode, so reading a trace is allowed.
     r"|\bopen\([^)]*[\"'][rbt]*[wax+][bt+]*\\?[\"']"
     r"|\.write|write_text|write_bytes|\bshutil\."
+    r"|\bos\.(remove|rename|replace)|\.rename\("
     r"|Set-Content|Add-Content|Out-File|Remove-Item"
     r"|Move-Item|Copy-Item|New-Item",
     re.IGNORECASE,
