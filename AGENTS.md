@@ -15,6 +15,8 @@ I am a Computer Science student. This project investigates AI-assisted CDN cache
 
 - You reason. libCacheSim computes.
 - Every experimental measurement must come from the engineering ground.
+- Every candidate evaluation must go through `src/ground/evaluate.py`.
+- Never call `src/ground/simulator.py` directly for a candidate evaluation.
 - Never invent BMR, RMR, runtime, or experimental results.
 
 
@@ -29,7 +31,7 @@ I am a Computer Science student. This project investigates AI-assisted CDN cache
 
 - Domain terminology: `GLOSSARY.md`.
 - Project objectives and constraints: `docs/project-proposal.md`.
-- Experimental measurements: `src/ground/simulator.py`.
+- Candidate evaluations: `src/ground/evaluate.py`, which calls `src/ground/simulator.py`.
 - Evaluation parameters: `configs/`.
 
 ## Verification
