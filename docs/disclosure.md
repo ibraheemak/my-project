@@ -29,3 +29,5 @@ The format, with an example (copy the shape, not the words):
 - W05 ·none · Used for: nothing; I made the changes myself · Checked by: manually executing grep, cat, and wc commands.
 
 - W06 · Claude Code (Claude Opus 5.5) · Used for: interviewing me about the project one question at a time, writing docs/spec.md from my answers, adding the new terms to GLOSSARY.md. · Checked by: deciding each design question myself and reviewing the spec over several rounds. I rejected some recommendations (for example, I chose PFOO-L as the lower bound, a 5-percentage-point regression limit and a single agent run), required that the agent never implement or modify PFOO-L, added parameter-only optimisation as an anti-goal.
+
+- W06 · Claude Code (Claude Opus 5.5) · Used for: develop the evaluation wrapper, protection hooks, autonomous loop launcher, scorecard and reporting skill. I tested the autonomous loop using GitHub Copilot CLI on a sample trace, verified the logged measurements, obtained a score of 8/8, and ran grid search for comparison.
