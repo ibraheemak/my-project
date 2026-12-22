@@ -23,6 +23,9 @@ description: Evaluate a candidate cache policy against the LRU baseline using li
 
 ## Rules
 
+- Before changing the policy or its configuration, evaluate the unchanged
+  starting policy. This first evaluation is the reference for every later
+  change.
 - Run every candidate evaluation through this command. Never call
   `src/ground/simulator.py` directly.
 - Each run uses one of 50 evaluations, even if it is rejected or fails.
