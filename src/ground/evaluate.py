@@ -2,6 +2,9 @@
 
 With --benchmark, only measure how long an evaluation of the starting policy
 takes. This is allowed before the first evaluation and uses no budget.
+
+experiments/grid_search.py calls evaluate_next_grid_point(), which has its own
+log and budget and only accepts the starting policy and the fixed GRID.
 """
 
 import argparse
@@ -11,8 +14,10 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 from datetime import datetime, timezone
+from itertools import product
 from pathlib import Path
 
 import yaml
@@ -27,6 +32,8 @@ TRAINING_DATA = ROOT / "data/train"
 RUNS = ROOT / "runs"
 LOG = RUNS / "log.jsonl"
 BENCHMARKS = RUNS / "benchmarks.jsonl"
+GRID_RUNS = RUNS / "grid_search"
+GRID_LOG = GRID_RUNS / "log.jsonl"
 
 MAX_EVALUATIONS = 50
 TIMEOUT_SECONDS = 30
@@ -36,8 +43,20 @@ LIMITS = {
     "admission_ratio": (0.001, 1.0),
 }
 
-# Benchmarks may only run this policy with these parameters. The hash is of the
-# text of src/policies/candidate.py as first committed.
+# The grid search budget is one evaluation for each combination, in this order.
+# The grid is kept here, and not in experiments/, because this file is protected.
+PROBATION_RATIOS = [0.01, 0.10, 0.20, 0.35, 0.50]
+ADMISSION_RATIOS = [
+    0.001, 0.005, 0.01, 0.025, 0.05, 0.10, 0.25, 0.50, 0.75, 1.0,
+]
+GRID = [
+    {"probation_ratio": probation, "admission_ratio": admission}
+    for probation, admission in product(PROBATION_RATIOS, ADMISSION_RATIOS)
+]
+
+# Benchmarks and grid search may only run this policy, and benchmarks only with
+# these parameters. The hash is of the text of src/policies/candidate.py as
+# first committed.
 STARTING_POLICY_SHA256 = (
     "54a6529784f2998049f83a5e00649b40b9b8a1bdd3fa05498d98ed601dd50d8f"
 )
@@ -45,7 +64,7 @@ STARTING_PARAMETERS = {"probation_ratio": 0.20, "admission_ratio": 1.0}
 
 
 class BenchmarkRefused(Exception):
-    """Why a benchmark may not run."""
+    """Why a benchmark may not run. Grid search shares some of the checks."""
 
 
 def count_evaluations(log):
@@ -96,10 +115,13 @@ def find_violation(hypothesis, parameters):
     return None
 
 
-def start_simulator(output):
+def start_simulator(output, candidate_config=None):
     """Run the unchanged simulator CLI in its own process."""
+    command = [sys.executable, str(SIMULATOR), "--output", str(output)]
+    if candidate_config is not None:
+        command += ["--candidate-config", str(candidate_config)]
     return subprocess.run(
-        [sys.executable, str(SIMULATOR), "--output", str(output)],
+        command,
         cwd=ROOT,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
@@ -109,10 +131,10 @@ def start_simulator(output):
     )
 
 
-def run_simulator(output):
+def run_simulator(output, candidate_config=None):
     """Return the simulator's results and any error."""
     try:
-        process = start_simulator(output)
+        process = start_simulator(output, candidate_config)
         if process.returncode != 0:
             detail = process.stderr[-2000:].strip()
             return None, f"Exit code {process.returncode}: {detail}"
@@ -137,6 +159,37 @@ def shorten(results):
     return results
 
 
+def attempt(
+    log, number, hypothesis, inputs, input_error, output, candidate_config=None
+):
+    """Log the start, run the simulator, and return the finished record."""
+    # Logged before running, so a crash still uses up an evaluation.
+    append(log, {
+        "event": "started",
+        "evaluation": number,
+        "hypothesis": hypothesis,
+        **inputs,
+    })
+
+    results = None
+    error = input_error or find_violation(
+        hypothesis, inputs["candidate_parameters"]
+    )
+    if error:
+        status = "rejected"
+    else:
+        results, error = run_simulator(output, candidate_config)
+        status = "failed" if error else "completed"
+
+    return {
+        "event": "finished",
+        "evaluation": number,
+        "status": status,
+        "error": error,
+        "results": shorten(results) if results is not None else None,
+    }
+
+
 def evaluate(hypothesis):
     RUNS.mkdir(exist_ok=True)
     with LOG.open("a+", encoding="utf-8") as log:
@@ -154,31 +207,10 @@ def evaluate(hypothesis):
         number = used + 1
         inputs, input_error = read_inputs()
 
-        # Logged before running, so a crash still uses up an evaluation.
-        append(log, {
-            "event": "started",
-            "evaluation": number,
-            "hypothesis": hypothesis,
-            **inputs,
-        })
-
-        results = None
-        error = input_error or find_violation(
-            hypothesis, inputs["candidate_parameters"]
+        record = attempt(
+            log, number, hypothesis, inputs, input_error,
+            RUNS / f"eval-{number:02d}.json",
         )
-        if error:
-            status = "rejected"
-        else:
-            results, error = run_simulator(RUNS / f"eval-{number:02d}.json")
-            status = "failed" if error else "completed"
-
-        record = {
-            "event": "finished",
-            "evaluation": number,
-            "status": status,
-            "error": error,
-            "results": shorten(results) if results is not None else None,
-        }
         append(log, record)
         return {
             **record,
@@ -186,16 +218,15 @@ def evaluate(hypothesis):
         }
 
 
-def require_starting_policy():
-    """Refuse anything but the original policy and parameters."""
+def read_starting_policy():
+    """Read the inputs. Refuse anything but the original policy."""
     inputs, error = read_inputs()
     if error:
         raise BenchmarkRefused(error)
     policy = inputs["policy_code"].encode("utf-8")
     if hashlib.sha256(policy).hexdigest() != STARTING_POLICY_SHA256:
         raise BenchmarkRefused("The policy is not the original starting policy")
-    if inputs["candidate_parameters"] != STARTING_PARAMETERS:
-        raise BenchmarkRefused("The parameters are not the original ones")
+    return inputs
 
 
 def count_training_traces():
@@ -218,6 +249,114 @@ def count_training_traces():
     return len(traces)
 
 
+def read_grid_log():
+    """Return the grid search records. A log that breaks the grid is an error."""
+    if not GRID_LOG.exists():
+        return []
+    lines = GRID_LOG.read_text(encoding="utf-8").splitlines()
+    records = [json.loads(line) for line in lines]
+    started = [
+        (record["evaluation"], record["candidate_parameters"])
+        for record in records if record["event"] == "started"
+    ]
+    if started != list(enumerate(GRID, start=1))[:len(started)]:
+        raise ValueError("The grid search log does not follow the grid")
+    return records
+
+
+def mean_relative_reduction(results):
+    """Weight every trace equally. None if any trace has no reduction."""
+    reductions = [result["relative_bmr_reduction"] for result in results]
+    if not reductions or None in reductions:
+        return None
+    return sum(reductions) / len(reductions)
+
+
+def evaluate_next_grid_point():
+    """Evaluate the first combination of GRID that was never started.
+
+    The caller cannot choose the policy or the parameters, so this gives no way
+    to evaluate anything else outside the budget of evaluate().
+    """
+    # Copilot sets this in the agent's shell. It is only a reminder, because the
+    # variable can be removed: the sandbox is what blocks the grid search files.
+    if os.environ.get("COPILOT_CLI"):
+        return {
+            "status": "refused",
+            "error": "Grid search must be run by a person, not by the agent",
+            "evaluations_remaining": None,
+        }
+
+    GRID_RUNS.mkdir(parents=True, exist_ok=True)
+    with LOG.open("a+", encoding="utf-8") as lock:
+        # All modes share the lock of evaluate(), so only one simulation runs
+        # at a time. Nothing is written to that log.
+        fcntl.flock(lock, fcntl.LOCK_EX)
+
+        used = sum(r["event"] == "started" for r in read_grid_log())
+        remaining = len(GRID) - used
+        if remaining == 0:
+            return {
+                "status": "refused",
+                "error": f"All {len(GRID)} grid search evaluations are used",
+                "evaluations_remaining": 0,
+            }
+
+        number = used + 1
+        outputs = [
+            GRID_RUNS / f"eval-{n:02d}.json" for n in range(1, len(GRID) + 1)
+        ]
+        try:
+            inputs = read_starting_policy()
+            count_training_traces()
+            if any(output.exists() for output in outputs[used:]):
+                raise BenchmarkRefused(
+                    "Result files exist for evaluations that are not in the "
+                    "grid search log"
+                )
+        except BenchmarkRefused as refusal:
+            return {
+                "status": "refused",
+                "error": str(refusal),
+                "evaluations_remaining": remaining,
+            }
+
+        parameters = GRID[used]
+        hypothesis = "Grid search: " + ", ".join(
+            f"{name}={value}" for name, value in parameters.items()
+        )
+        with (
+            GRID_LOG.open("a", encoding="utf-8") as log,
+            tempfile.TemporaryDirectory() as folder,
+        ):
+            # The simulator reads this file instead of configs/candidate.yaml.
+            candidate_config = Path(folder) / "candidate.yaml"
+            candidate_config.write_text(
+                yaml.safe_dump({"parameters": parameters}), encoding="utf-8"
+            )
+            record = attempt(
+                log, number, hypothesis,
+                {**inputs, "candidate_parameters": parameters}, None,
+                outputs[used], candidate_config,
+            )
+            if read_inputs()[0]["policy_code"] != inputs["policy_code"]:
+                record.update(
+                    status="failed",
+                    error="The policy changed during the evaluation",
+                    results=None,
+                )
+            record["mean_relative_bmr_reduction"] = (
+                mean_relative_reduction(record["results"])
+                if record["results"] is not None else None
+            )
+            append(log, record)
+        return {
+            **record,
+            "candidate_parameters": parameters,
+            "evaluations_remaining": remaining - 1,
+        }
+
+
 def benchmark():
     """Time one run of LRU and the starting policy, without any metrics."""
     RUNS.mkdir(exist_ok=True)
@@ -225,9 +364,11 @@ def benchmark():
         # The same lock as evaluate(), held until the benchmark ends, so an
         # evaluation cannot start in between. Nothing is written to this log.
         fcntl.flock(log, fcntl.LOCK_EX)
-        if count_evaluations(log) > 0:
+        if count_evaluations(log) > 0 or read_grid_log():
             raise BenchmarkRefused("The official evaluations have started")
-        require_starting_policy()
+        inputs = read_starting_policy()
+        if inputs["candidate_parameters"] != STARTING_PARAMETERS:
+            raise BenchmarkRefused("The parameters are not the original ones")
         traces = count_training_traces()
 
         started = time.perf_counter()

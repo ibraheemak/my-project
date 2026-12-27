@@ -75,6 +75,8 @@ def project(tmp_path, monkeypatch):
         "RUNS": "runs",
         "LOG": "runs/log.jsonl",
         "BENCHMARKS": "runs/benchmarks.jsonl",
+        "GRID_RUNS": "runs/grid_search",
+        "GRID_LOG": "runs/grid_search/log.jsonl",
     }.items():
         monkeypatch.setattr(ground, name, root / path)
     monkeypatch.setattr(
