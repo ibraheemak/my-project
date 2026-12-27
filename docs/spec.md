@@ -66,8 +66,11 @@ Any of these makes the project a failure, even if the success criteria are met:
   results.
 - **Selection rule, the same for both:** after the search, score the logged
   policies on the validation set. Reject any whose BMR is more than 5 percentage
-  points above LRU's on any validation trace. Choose the highest mean relative BMR
-  reduction. If none passes, report that and do not relax the rule.
+  points above LRU's on any validation trace. Also reject any that crashes on a
+  validation trace or violates SC3–SC6. Check SC3–SC6 on synthetic traces too,
+  because the validation traces may not contain oversized objects. Choose the
+  highest mean relative BMR reduction. If several are tied, choose the earliest
+  evaluation. If none passes, report that and do not relax the rule.
 
 ## Boundary
 
@@ -90,8 +93,9 @@ it.
 ## Success criteria
 
 The final policies are evaluated once on the test set, at a byte capacity of 1%
-of unique bytes. `mean_reduction` is the mean relative BMR reduction versus LRU,
-with every trace weighted equally.
+of unique bytes. A run that stops after it has started on the test set also
+counts, and a second run is refused. `mean_reduction` is the mean relative BMR
+reduction versus LRU, with every trace weighted equally.
 
 1. **SC1 — Improvement over LRU:** `mean_reduction(agent) > 0`.
 
