@@ -1,11 +1,17 @@
-"""Run one logged, budget-limited evaluation of the candidate policy."""
+"""Run one logged, budget-limited evaluation of the candidate policy.
+
+With --benchmark, only measure how long an evaluation of the starting policy
+takes. This is allowed before the first evaluation and uses no budget.
+"""
 
 import argparse
 import fcntl
+import hashlib
 import json
 import os
 import subprocess
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -16,8 +22,11 @@ SIMULATOR = ROOT / "src/ground/simulator.py"
 POLICY = ROOT / "src/policies/candidate.py"
 CANDIDATE_CONFIG = ROOT / "configs/candidate.yaml"
 DIAGNOSTICS_CONFIG = ROOT / "configs/diagnostics.yaml"
+GROUND_CONFIG = ROOT / "configs/ground.yaml"
+TRAINING_DATA = ROOT / "data/train"
 RUNS = ROOT / "runs"
 LOG = RUNS / "log.jsonl"
+BENCHMARKS = RUNS / "benchmarks.jsonl"
 
 MAX_EVALUATIONS = 50
 TIMEOUT_SECONDS = 30
@@ -26,6 +35,17 @@ LIMITS = {
     "probation_ratio": (0.01, 0.50),
     "admission_ratio": (0.001, 1.0),
 }
+
+# Benchmarks may only run this policy with these parameters. The hash is of the
+# text of src/policies/candidate.py as first committed.
+STARTING_POLICY_SHA256 = (
+    "54a6529784f2998049f83a5e00649b40b9b8a1bdd3fa05498d98ed601dd50d8f"
+)
+STARTING_PARAMETERS = {"probation_ratio": 0.20, "admission_ratio": 1.0}
+
+
+class BenchmarkRefused(Exception):
+    """Why a benchmark may not run."""
 
 
 def count_evaluations(log):
@@ -76,18 +96,23 @@ def find_violation(hypothesis, parameters):
     return None
 
 
-def run_simulator(output):
+def start_simulator(output):
     """Run the unchanged simulator CLI in its own process."""
+    return subprocess.run(
+        [sys.executable, str(SIMULATOR), "--output", str(output)],
+        cwd=ROOT,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
+        errors="replace",
+        timeout=TIMEOUT_SECONDS,
+    )
+
+
+def run_simulator(output):
+    """Return the simulator's results and any error."""
     try:
-        process = subprocess.run(
-            [sys.executable, str(SIMULATOR), "--output", str(output)],
-            cwd=ROOT,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
-            text=True,
-            errors="replace",
-            timeout=TIMEOUT_SECONDS,
-        )
+        process = start_simulator(output)
         if process.returncode != 0:
             detail = process.stderr[-2000:].strip()
             return None, f"Exit code {process.returncode}: {detail}"
@@ -161,10 +186,93 @@ def evaluate(hypothesis):
         }
 
 
+def require_starting_policy():
+    """Refuse anything but the original policy and parameters."""
+    inputs, error = read_inputs()
+    if error:
+        raise BenchmarkRefused(error)
+    policy = inputs["policy_code"].encode("utf-8")
+    if hashlib.sha256(policy).hexdigest() != STARTING_POLICY_SHA256:
+        raise BenchmarkRefused("The policy is not the original starting policy")
+    if inputs["candidate_parameters"] != STARTING_PARAMETERS:
+        raise BenchmarkRefused("The parameters are not the original ones")
+
+
+def count_training_traces():
+    """Count the configured traces. Refuse any outside data/train/."""
+    try:
+        traces = yaml.safe_load(GROUND_CONFIG.read_text("utf-8"))["traces"]
+        if not isinstance(traces, list) or not traces:
+            raise ValueError("traces must be a non-empty list")
+        names = [trace["path"] for trace in traces]
+        # resolve() follows ".." and links, so neither can leave the folder.
+        paths = [(ROOT / name).resolve() for name in names]
+    except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError) as error:
+        raise BenchmarkRefused(f"Cannot read the traces: {error!r}") from error
+
+    for name, path in zip(names, paths):
+        if not path.is_relative_to(TRAINING_DATA):
+            raise BenchmarkRefused(f"Not a training trace: {name}")
+        if not path.is_file():
+            raise BenchmarkRefused(f"Trace does not exist: {name}")
+    return len(traces)
+
+
+def benchmark():
+    """Time one run of LRU and the starting policy, without any metrics."""
+    RUNS.mkdir(exist_ok=True)
+    with LOG.open("a+", encoding="utf-8") as log:
+        # The same lock as evaluate(), held until the benchmark ends, so an
+        # evaluation cannot start in between. Nothing is written to this log.
+        fcntl.flock(log, fcntl.LOCK_EX)
+        if count_evaluations(log) > 0:
+            raise BenchmarkRefused("The official evaluations have started")
+        require_starting_policy()
+        traces = count_training_traces()
+
+        started = time.perf_counter()
+        try:
+            # The metrics are discarded, never stored.
+            process = start_simulator(os.devnull)
+            status = "completed" if process.returncode == 0 else "failed"
+        except subprocess.TimeoutExpired:
+            status = "timeout"
+        except OSError:
+            status = "failed"
+        elapsed = time.perf_counter() - started
+
+        report = {
+            "status": status,
+            "elapsed_seconds": round(elapsed, 3),
+            "traces": traces,
+        }
+        with BENCHMARKS.open("a", encoding="utf-8") as benchmarks:
+            append(benchmarks, dict(report))
+        return report
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--hypothesis", required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--hypothesis")
+    mode.add_argument(
+        "--benchmark",
+        action="store_true",
+        help="only measure the runtime of the starting policy",
+    )
     args = parser.parse_args()
+
+    if args.benchmark:
+        try:
+            report = benchmark()
+        except BenchmarkRefused as refusal:
+            print(f"error: benchmark refused: {refusal}", file=sys.stderr)
+            return 1
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            print(f"error: benchmark log problem: {error!r}", file=sys.stderr)
+            return 1
+        print(json.dumps(report, indent=2))
+        return 0 if report["status"] == "completed" else 1
 
     try:
         record = evaluate(args.hypothesis)

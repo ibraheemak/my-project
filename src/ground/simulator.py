@@ -37,15 +37,21 @@ def _require_positive_integer(value, name):
         raise ValueError(f"{name} must be a positive integer")
 
 
-def _validate_trace_files(trace_files):
-    if not isinstance(trace_files, list) or not trace_files:
-        raise ValueError("trace_files must be a non-empty list")
+def _validate_traces(traces):
+    if not isinstance(traces, list) or not traces:
+        raise ValueError("traces must be a non-empty list")
 
-    for index, path in enumerate(trace_files):
-        if not isinstance(path, str) or not path.strip():
+    seen = []
+    for index, trace in enumerate(traces):
+        name = f"traces[{index}]"
+        if not isinstance(trace, Mapping):
             raise ValueError(
-                f"trace_files[{index}] must be a non-empty path string"
+                f"{name} must be a mapping with path and cache_size_bytes"
             )
+
+        path = trace.get("path")
+        if not isinstance(path, str) or not path.strip():
+            raise ValueError(f"{name}.path must be a non-empty path string")
 
         try:
             is_file = Path(path).is_file()
@@ -54,9 +60,17 @@ def _validate_trace_files(trace_files):
 
         if not is_file:
             raise ValueError(
-                f"trace_files[{index}] does not name an existing file: "
-                f"{path!r}"
+                f"{name}.path does not name an existing file: {path!r}"
             )
+
+        # samefile() also finds the same file written as a different path.
+        if any(Path(path).samefile(other) for other in seen):
+            raise ValueError(f"{name}.path is a duplicate trace: {path!r}")
+        seen.append(path)
+
+        _require_positive_integer(
+            trace.get("cache_size_bytes"), f"{name}.cache_size_bytes"
+        )
 
 
 def _validate_diagnostics(diagnostics):
@@ -93,10 +107,8 @@ def load_configurations(
     )
     candidate = _load_yaml_mapping(candidate_config_path, "Candidate")
 
-    cache_size = ground.get("cache_size_bytes")
-    _require_positive_integer(cache_size, "cache_size_bytes")
-    trace_files = ground.get("trace_files")
-    _validate_trace_files(trace_files)
+    traces = ground.get("traces")
+    _validate_traces(traces)
     _validate_diagnostics(diagnostics)
 
     parameters = candidate.get("parameters")
@@ -104,8 +116,7 @@ def load_configurations(
         raise ValueError("Candidate parameters must be a mapping")
 
     return {
-        "cache_size_bytes": cache_size,
-        "trace_files": list(trace_files),
+        "traces": [dict(trace) for trace in traces],
         "diagnostics": diagnostics,
         "candidate_parameters": dict(parameters),
     }
@@ -158,16 +169,15 @@ def ratio(numerator, denominator):
     return numerator / denominator if denominator else None
 
 
-def _validate_simulation_config(config):
-    diagnostics = config["diagnostics"]
+def _validate_simulation_inputs(trace, config):
     _require_positive_integer(
-        config["cache_size_bytes"], "cache_size_bytes"
+        trace["cache_size_bytes"], "cache_size_bytes"
     )
-    _validate_diagnostics(diagnostics)
+    _validate_diagnostics(config["diagnostics"])
 
 
 def _collect_metrics(
-    trace_path,
+    trace,
     config,
     cache,
     evicted_objects,
@@ -205,7 +215,7 @@ def _collect_metrics(
     window_bytes = 0
     window_missed_bytes = 0
 
-    reader = create_reader(trace_path)
+    reader = create_reader(trace["path"])
 
     def save_window():
         windows.append({
@@ -287,8 +297,8 @@ def _collect_metrics(
         )
 
     return {
-        "trace": trace_path,
-        "cache_size_bytes": config["cache_size_bytes"],
+        "trace": trace["path"],
+        "cache_size_bytes": trace["cache_size_bytes"],
         "total_requests": total_requests,
         "total_bytes": total_bytes,
         "missed_requests": missed_requests,
@@ -313,9 +323,11 @@ def _collect_metrics(
     }
 
 
-def simulate_trace(trace_path, config, policy):
-    _validate_simulation_config(config)
+def simulate_trace(trace, config, policy):
+    """Replay one trace with an empty cache of the trace's own capacity."""
+    _validate_simulation_inputs(trace, config)
 
+    cache_size = trace["cache_size_bytes"]
     evicted_objects = {}
     current_request = [0]
 
@@ -326,12 +338,10 @@ def simulate_trace(trace_path, config, policy):
 
     admissioner = None
     if hasattr(policy, "create_admissioner"):
-        admissioner = policy.create_admissioner(
-            config["cache_size_bytes"]
-        )
+        admissioner = policy.create_admissioner(cache_size)
 
     cache = PluginCache(
-        cache_size=config["cache_size_bytes"],
+        cache_size=cache_size,
         cache_init_hook=policy.init_hook,
         cache_hit_hook=policy.hit_hook,
         cache_miss_hook=policy.miss_hook,
@@ -343,7 +353,7 @@ def simulate_trace(trace_path, config, policy):
     )
 
     return _collect_metrics(
-        trace_path,
+        trace,
         config,
         cache,
         evicted_objects,
@@ -352,13 +362,14 @@ def simulate_trace(trace_path, config, policy):
     )
 
 
-def simulate_lru_trace(trace_path, config):
-    _validate_simulation_config(config)
+def simulate_lru_trace(trace, config):
+    """Replay one trace with an empty LRU cache of the trace's own capacity."""
+    _validate_simulation_inputs(trace, config)
 
     return _collect_metrics(
-        trace_path,
+        trace,
         config,
-        LRU(cache_size=config["cache_size_bytes"]),
+        LRU(cache_size=trace["cache_size_bytes"]),
         {},
         [0],
         regret_available=False,
@@ -376,11 +387,14 @@ def simulate(
         diagnostics_config_path,
         candidate_config_path,
     )
-    policy_module = load_policy(policy_path)
     results = []
 
-    for trace_path in config["trace_files"]:
-        baseline = simulate_lru_trace(trace_path, config)
+    for trace in config["traces"]:
+        baseline = simulate_lru_trace(trace, config)
+
+        # Loaded again for each trace, so a policy cannot carry anything over
+        # from an earlier trace in its global variables.
+        policy_module = load_policy(policy_path)
         if hasattr(policy_module, "create_policy"):
             policy = policy_module.create_policy(
                 deepcopy(config["candidate_parameters"])
@@ -389,7 +403,7 @@ def simulate(
             policy = policy_module
 
         candidate = simulate_trace(
-            trace_path, config, policy
+            trace, config, policy
         )
 
         baseline_bmr = baseline["bmr"]
