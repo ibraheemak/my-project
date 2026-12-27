@@ -1,6 +1,7 @@
-window_size: 2
-regret_window: 2
+window_size: 5000
+regret_window: 1000
 
 size_thresholds:
-  small: 400
-  medium: 600
+  small: 12000  # ≤ 12,000 bytes
+  medium: 20000 # 12,001–20,000 bytes
+                # Large	> 20,000 bytes

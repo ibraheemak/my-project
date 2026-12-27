@@ -1,4 +1,22 @@
-cache_size_bytes: 1000
+# Each capacity is 1% of the trace's unique bytes, measured in preprocessing.
+traces:
+  - path: data/train/wikimedia_text_00.csv
+    cache_size_bytes: 32645572
 
-trace_files:
-  - data/sample_trace.csv
+  - path: data/train/wikimedia_text_01.csv
+    cache_size_bytes: 28924967
+
+  - path: data/train/wikimedia_text_02.csv
+    cache_size_bytes: 31424996
+
+  - path: data/train/wikimedia_text_03.csv
+    cache_size_bytes: 34600978
+
+  - path: data/train/wikimedia_text_04.csv
+    cache_size_bytes: 34977442
+
+  - path: data/train/wikimedia_text_05.csv
+    cache_size_bytes: 35817309
+
+  - path: data/train/wikimedia_text_06.csv
+    cache_size_bytes: 34777707

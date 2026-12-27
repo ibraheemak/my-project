@@ -66,8 +66,11 @@ Any of these makes the project a failure, even if the success criteria are met:
   results.
 - **Selection rule, the same for both:** after the search, score the logged
   policies on the validation set. Reject any whose BMR is more than 5 percentage
-  points above LRU's on any validation trace. Choose the highest mean relative BMR
-  reduction. If none passes, report that and do not relax the rule.
+  points above LRU's on any validation trace. Also reject any that crashes on a
+  validation trace or violates SC3–SC6. Check SC3–SC6 on synthetic traces too,
+  because the validation traces may not contain oversized objects. Choose the
+  highest mean relative BMR reduction. If several are tied, choose the earliest
+  evaluation. If none passes, report that and do not relax the rule.
 
 ## Boundary
 
@@ -90,12 +93,35 @@ it.
 ## Success criteria
 
 The final policies are evaluated once on the test set, at a byte capacity of 1%
-of unique bytes. `mean_reduction` is the mean relative BMR reduction versus LRU,
-with every trace weighted equally. Both must hold:
+of unique bytes. A run that stops after it has started on the test set also
+counts, and a second run is refused. `mean_reduction` is the mean relative BMR
+reduction versus LRU, with every trace weighted equally.
 
-1. `mean_reduction(agent) > 0`
-2. `mean_reduction(agent) > mean_reduction(grid_search)`
+1. **SC1 — Improvement over LRU:** `mean_reduction(agent) > 0`.
 
-No minimum margin is required. Report the measured margin and, for each trace,
-the BMR, the RMR and the share of the gap between LRU and the lower bound that was
-closed. A negative result is a valid finding.
+2. **SC2 — Improvement over grid search:**
+   `mean_reduction(agent) > mean_reduction(grid_search)`.
+
+3. **SC3 — Executable policy:** Given valid policy parameters and a valid trace,
+   the generated policy can be loaded and executed by the ground simulator
+   without errors or manual corrections.
+
+4. **SC4 — Capacity compliance:** Given any valid sequence of requests and a
+   fixed byte capacity, the total size of cached objects must never exceed
+   that capacity.
+
+5. **SC5 — Oversized objects:** Given a requested object whose size exceeds
+   the cache capacity, the policy must reject its admission.
+
+6. **SC6 — Valid eviction:** Every object selected for eviction must currently
+   be present in the cache.
+
+No minimum improvement margin is required. SC1 and SC2 determine whether
+the research hypothesis is supported. A negative research result is a valid
+finding. SC3–SC6 are mandatory policy correctness requirements.
+
+Report the measured improvement margin and, for each test trace, the BMR,
+RMR and the share of the gap between LRU and the lower bound that was closed,
+where available.
+
+If no eligible policy is found, report this explicitly.

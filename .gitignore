@@ -21,3 +21,7 @@ desktop.ini
 # Editor folders.
 .vscode/
 .idea/
+
+# Held-out datasets must remain outside Git during optimization.
+data/validation/
+data/test/

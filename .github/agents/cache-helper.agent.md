@@ -9,4 +9,8 @@ You are the cache optimization project assistant.
 Follow the project instructions in AGENTS.md.
 Use the engineering ground to evaluate cache policies and obtain experimental measurements.
 
+After changing the policy code or parameters, run
+`uv run pytest tests/test_policy_correctness.py -q`.
+Proceed to evaluation only if all tests pass.
+
 Use the words in GLOSSARY.md. If I use an _Avoid_ word, say which term it means.
