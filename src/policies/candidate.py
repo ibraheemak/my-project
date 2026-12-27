@@ -10,11 +10,12 @@ class ProbationLRUPolicy:
         self.probation_ratio = probation_ratio
         self.admission_ratio = admission_ratio
 
+    def admission_threshold(self, cache_size):
+        return max(1, int(cache_size * self.admission_ratio))
+
     def create_admissioner(self, cache_size):
         return SizeAdmissioner(
-            size_threshold=max(
-                1, int(cache_size * self.admission_ratio)
-            )
+            size_threshold=self.admission_threshold(cache_size)
         )
 
     def init_hook(self, params):
@@ -25,9 +26,17 @@ class ProbationLRUPolicy:
             "probation_target": int(
                 params.cache_size * self.probation_ratio
             ),
+            "admission_threshold": self.admission_threshold(
+                params.cache_size
+            ),
         }
 
     def miss_hook(self, data, req):
+        # Also called for objects that SizeAdmissioner rejected. It only admits
+        # sizes strictly below the threshold. The others are not in the cache.
+        if req.obj_size >= data["admission_threshold"]:
+            return
+
         # New objects enter probation.
         data["probation"][req.obj_id] = req.obj_size
         data["probation_bytes"] += req.obj_size

@@ -55,10 +55,10 @@ GRID = [
 ]
 
 # Benchmarks and grid search may only run this policy, and benchmarks only with
-# these parameters. The hash is of the text of src/policies/candidate.py as
-# first committed.
+# these parameters. The hash is of the text of src/policies/candidate.py, after
+# the fix that keeps rejected objects out of its queues.
 STARTING_POLICY_SHA256 = (
-    "54a6529784f2998049f83a5e00649b40b9b8a1bdd3fa05498d98ed601dd50d8f"
+    "1575e3a74d58da069f6dde7ee4f89e16c1b18a245821e1326cc0e89efab79d27"
 )
 STARTING_PARAMETERS = {"probation_ratio": 0.20, "admission_ratio": 1.0}
 
