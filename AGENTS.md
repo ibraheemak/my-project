@@ -17,6 +17,10 @@ I am a Computer Science student. This project investigates AI-assisted CDN cache
 - Every experimental measurement must come from the engineering ground.
 - Every candidate evaluation must go through `src/ground/evaluate.py`.
 - Never call `src/ground/simulator.py` directly for a candidate evaluation.
+- The only exception is the final evaluation, `src/ground/final_evaluation.py`.
+  Only a human runs it, once, after the search is over. Agents must never run it,
+  and it gives them no access to held-out data. `evaluate.py` uses training data
+  only.
 - Never invent BMR, RMR, runtime, or experimental results.
 
 
@@ -32,6 +36,7 @@ I am a Computer Science student. This project investigates AI-assisted CDN cache
 - Domain terminology: `GLOSSARY.md`.
 - Project objectives and constraints: `docs/project-proposal.md`.
 - Candidate evaluations: `src/ground/evaluate.py`, which calls `src/ground/simulator.py`.
+- Final evaluation (human only): `src/ground/final_evaluation.py`.
 - Evaluation parameters: `configs/`.
 
 ## Verification
