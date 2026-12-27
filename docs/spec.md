@@ -91,11 +91,19 @@ it.
 
 The final policies are evaluated once on the test set, at a byte capacity of 1%
 of unique bytes. `mean_reduction` is the mean relative BMR reduction versus LRU,
-with every trace weighted equally. Both must hold:
+with every trace weighted equally.
 
-1. `mean_reduction(agent) > 0`
-2. `mean_reduction(agent) > mean_reduction(grid_search)`
+1. **SC1 — Improvement over LRU:** `mean_reduction(agent) > 0`.
+2. **SC2 — Improvement over grid search:**
+   `mean_reduction(agent) > mean_reduction(grid_search)`.
+3. **SC3 — Executable policy:** The generated policy can be loaded and executed
+   by the ground simulator without manual corrections.
+4. **SC4 — Complete evaluation report:** The final report includes the measured
+   margin and, for each test trace, BMR, RMR and the share of the gap between
+   LRU and the lower bound that was closed, where available.
+5. **SC5 — Reproducibility:** The output includes the selected policies' source
+   code and parameters, allowing their measured results to be reproduced.
 
-No minimum margin is required. Report the measured margin and, for each trace,
-the BMR, the RMR and the share of the gap between LRU and the lower bound that was
-closed. A negative result is a valid finding.
+No minimum improvement margin is required. Both SC1 and SC2 must hold to
+demonstrate successful agent optimization. A negative research result is a
+valid finding. If no eligible policy is found, report this explicitly.
